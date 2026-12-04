@@ -17,6 +17,7 @@
 package com.palantir.crypto2.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.io.ByteStreams;
 import com.palantir.crypto2.cipher.AesCbcCipher;
@@ -26,6 +27,7 @@ import com.palantir.crypto2.keys.KeyMaterial;
 import com.palantir.seekio.InMemorySeekableDataInput;
 import com.palantir.seekio.SeekableInput;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Arrays;
@@ -124,6 +126,18 @@ public final class DecryptionTests {
     public void testSeek_onePastEndOfData(@AggregateWith(StreamAggregator.class) SeekableInput cis) throws IOException {
         cis.seek(NUM_BYTES);
         assertThat(cis.read(new byte[1], 0, 1)).isEqualTo(-1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("ciphers")
+    public void testSeek_pastEndOfDataThenBack(@AggregateWith(StreamAggregator.class) SeekableInput cis)
+            throws IOException {
+        int pos = NUM_BYTES - BLOCK_SIZE;
+        cis.seek(pos);
+
+        assertThatThrownBy(() -> cis.seek(NUM_BYTES + 1)).isInstanceOf(EOFException.class);
+
+        testSeek(cis, pos);
     }
 
     @ParameterizedTest
