@@ -17,11 +17,11 @@
 package com.palantir.crypto2.io;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.io.ByteStreams;
 import com.palantir.crypto2.cipher.CipherStreamSupplier;
 import com.palantir.crypto2.cipher.CipherStreamSupplierImpl;
 import com.palantir.crypto2.cipher.SeekableCipher;
 import com.palantir.seekio.SeekableInput;
+import java.io.EOFException;
 import java.io.IOException;
 import javax.crypto.Cipher;
 import javax.crypto.CipherInputStream;
@@ -77,8 +77,7 @@ public final class DecryptingSeekableInput implements SeekableInput {
         // underlying stream
         long jump = pos - decryptedStreamPos;
         if (0 < jump && jump < skipThreshold) {
-            ByteStreams.skipFully(decryptedStream, jump);
-            decryptedStreamPos = pos;
+            skipDecrypted(jump);
             return;
         }
 
@@ -108,10 +107,29 @@ public final class DecryptingSeekableInput implements SeekableInput {
 
         // Need a new cipher stream since seeking the stream and cipher invalidate the cipher stream's buffer
         decryptedStream = supplier.getInputStream(delegate, cipher);
+        decryptedStreamPos = prevBlockOffset;
 
         // Skip to the byte offset in the block where 'pos' is located
-        ByteStreams.skipFully(decryptedStream, bytesToSkip);
-        decryptedStreamPos = pos;
+        skipDecrypted(bytesToSkip);
+    }
+
+    /**
+     * Skips {@code count} bytes of the decrypted stream. {@link #decryptedStreamPos} is advanced by each byte actually
+     * skipped, so it still matches the stream if the stream ends or fails before {@code count} bytes are skipped.
+     */
+    private void skipDecrypted(long count) throws IOException {
+        long remaining = count;
+        while (remaining > 0) {
+            long skipped = decryptedStream.skip(remaining);
+            if (skipped <= 0) {
+                if (decryptedStream.read() == -1) {
+                    throw new EOFException("Cannot seek past the end of the stream");
+                }
+                skipped = 1;
+            }
+            decryptedStreamPos += skipped;
+            remaining -= skipped;
+        }
     }
 
     @Override

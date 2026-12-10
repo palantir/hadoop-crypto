@@ -38,6 +38,7 @@ import com.palantir.crypto2.cipher.AesCtrCipher;
 import com.palantir.crypto2.keys.KeyMaterial;
 import com.palantir.crypto2.keys.KeyStorageStrategy;
 import com.palantir.logsafe.SafeArg;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -196,6 +197,25 @@ public final class EncryptedFileSystemTest {
 
         byte[] actualReadData = Arrays.copyOfRange(data, seekPos, MB);
         assertThat(actualReadData).isEqualTo(readData);
+    }
+
+    @Test
+    public void testEncryptDecrypt_seekPastEofThenBack() throws IOException {
+        byte[] data = new byte[MB];
+        int seekPos = MB / 2;
+        random.nextBytes(data);
+
+        OutputStream os = efs.create(path);
+        os.write(data);
+        os.close();
+
+        FSDataInputStream is = efs.open(path);
+        is.seek(seekPos);
+        assertThatExceptionOfType(EOFException.class).isThrownBy(() -> is.seek(2L * MB));
+        is.seek(seekPos);
+        byte[] readData = ByteStreams.toByteArray(is);
+
+        assertThat(readData).isEqualTo(Arrays.copyOfRange(data, seekPos, MB));
     }
 
     @Test
