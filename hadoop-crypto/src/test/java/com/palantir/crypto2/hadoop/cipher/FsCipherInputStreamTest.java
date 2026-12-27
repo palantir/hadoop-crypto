@@ -86,6 +86,19 @@ public final class FsCipherInputStreamTest {
     }
 
     @Test
+    void positionedReadPastEofKeepsStreamPosition() throws IOException {
+        int pos = MB - 100;
+        input.seek(pos);
+
+        assertThat(input.read(MB + 100, new byte[10], 0, 10)).isEqualTo(-1);
+
+        assertThat(input.getPos()).isEqualTo(pos);
+        byte[] result = new byte[100];
+        assertThat(input.read(result, 0, 100)).isEqualTo(100);
+        assertThat(result).isEqualTo(Arrays.copyOfRange(plaintext, pos, MB));
+    }
+
+    @Test
     void readZeroBytes() throws IOException {
         byte[] result = new byte[10];
         int bytesRead = input.read(result, 0, 0);
